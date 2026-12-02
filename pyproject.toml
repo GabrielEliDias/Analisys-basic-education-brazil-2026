@@ -1,0 +1,14 @@
+[project]
+name = "educacao-basica-para"
+version = "0.1.0"
+description = "Pipeline medallion (bronze -> silver -> gold) sobre educação básica nos municípios do Pará"
+readme = "README.md"
+requires-python = ">=3.12,<3.14"
+dependencies = [
+    "requests>=2.32",
+    "pyyaml>=6.0",
+    "truststore>=0.10",
+]
+
+[tool.uv]
+package = false
