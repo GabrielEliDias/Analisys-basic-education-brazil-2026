@@ -1,14 +1,8 @@
 # Ambiente Python
 .venv/
 __pycache__/
-*.pyc
 
-# Configuração local de cada máquina (modelo: config/local.exemplo.yaml)
-config/local.yaml
-
-# Dados: reproduzíveis a partir de config/fontes_bronze.yaml. Por padrão ficam
-# fora do repositório (ver config/local.yaml); se alguém usar <projeto>/data,
-# eles também não vão para o git. A proveniência fica em manifestos/.
+# Dados: reproduzíveis com pipeline/bronze.py. A proveniência fica em manifestos/.
 data/
 *.part
 

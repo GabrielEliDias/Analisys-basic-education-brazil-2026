@@ -1,7 +1,0 @@
-# Copie este arquivo para config/local.yaml (que fica fora do git) e ajuste.
-# Sem config/local.yaml, os dados vão para <projeto>/data.
-# A variável de ambiente EDU_PARA_DADOS, se definida, tem prioridade.
-
-# Pasta onde ficam bronze/, silver/ e gold/. Evite pastas sincronizadas
-# (OneDrive, Google Drive): são centenas de MB reproduzíveis pelo pipeline.
-raiz_dados: C:/Users/<seu-usuario>/dados/educacao-basica-para
