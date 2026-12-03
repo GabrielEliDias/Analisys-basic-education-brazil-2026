@@ -36,6 +36,7 @@ DEPENDENCIA = {  # rótulos das taxas de rendimento mudam de grafia entre os ano
     "Privada": "Privada", "Particular": "Privada",
 }
 LOCALIZACAO = {"Total", "Urbana", "Rural"}
+REDES_IDEB = {"Pública", "Municipal", "Estadual", "Federal"}
 
 
 class ErroQualidade(Exception):
@@ -90,9 +91,11 @@ def linha_que_comeca_com(linhas: list[list], texto: str) -> int:
     return next(i for i, l in enumerate(linhas) if l and str(l[0]).strip() == texto)
 
 
-def sidra(arquivo: str, valor: str) -> pd.DataFrame:
+def sidra(arquivo: str, valor: str, unidade: str) -> pd.DataFrame:
     dados = json.loads((BRONZE / arquivo).read_text(encoding="utf-8"))
     df = pd.DataFrame(dados[1:])  # a primeira linha da API é o cabeçalho descritivo
+    outras = set(df["MN"]) - {unidade}
+    confere(not outras, f"{arquivo}: esperava a unidade {unidade!r}, veio também {outras}")
     return pd.DataFrame({
         "co_municipio": inteiro(df["D1C"], "D1C"),
         "no_municipio": df["D1N"].str.removesuffix(" - PA"),
@@ -104,7 +107,7 @@ def sidra(arquivo: str, valor: str) -> pd.DataFrame:
 # ---------------------------------------------------------------- tabelas
 
 def municipios() -> pd.DataFrame:
-    base = sidra("ibge_pib_municipios/sidra_5938_pib_municipios_pa.json", "v")
+    base = sidra("ibge_pib_municipios/sidra_5938_pib_municipios_pa.json", "v", "Mil Reais")
     df = base[["co_municipio", "no_municipio"]].drop_duplicates("co_municipio")
 
     linhas = CalamineWorkbook.from_path(str(BRONZE / "ibge_composicao_rm/Composicao_RM_2023.xlsx")) \
@@ -120,8 +123,8 @@ def municipios() -> pd.DataFrame:
 
 
 def pib_populacao() -> pd.DataFrame:
-    pib = sidra("ibge_pib_municipios/sidra_5938_pib_municipios_pa.json", "pib_mil_reais")
-    pop = sidra("ibge_populacao_estimada/sidra_6579_populacao_estimada_pa.json", "populacao")
+    pib = sidra("ibge_pib_municipios/sidra_5938_pib_municipios_pa.json", "pib_mil_reais", "Mil Reais")
+    pop = sidra("ibge_populacao_estimada/sidra_6579_populacao_estimada_pa.json", "populacao", "Pessoas")
     df = pib.drop(columns="no_municipio").merge(pop.drop(columns="no_municipio"), on=["co_municipio", "ano"], how="outer")
     pop_ok = df["populacao"].dropna()
     confere((pop_ok % 1 == 0).all(), "população não inteira")
@@ -146,6 +149,10 @@ def ideb_municipios() -> pd.DataFrame:
             "indicador_rendimento": numero(bruto[f"VL_INDICADOR_REND_{ano}"], f"VL_INDICADOR_REND_{ano}"),
         }))
     df = pd.concat(partes, ignore_index=True)
+    redes = set(df["rede"]) - REDES_IDEB
+    confere(not redes, f"IDEB: rede desconhecida {redes}")
+    publica = df.loc[df["rede"] == "Pública", "co_municipio"].nunique()
+    confere(publica == 144, f"IDEB: a rede Pública deveria ter os 144 municípios, tem {publica}")
     return df.sort_values(["co_municipio", "rede", "ano"]).reset_index(drop=True)
 
 
@@ -164,7 +171,9 @@ def _rotulo(linhas: list[list], ih: int, col: int) -> str:
 # Posição das colunas nas taxas de rendimento, igual nos 11 anos (registro nº 15).
 # Cada coluna tem as palavras que o cabeçalho precisa conter.
 COLUNAS_RENDIMENTO = {
+    "aprovacao_ef": (7, ["Aprova", "Fundamental", "Total"]),
     "aprovacao_em": (19, ["Aprova", "Médio", "Total"]),
+    "reprovacao_ef": (25, ["Reprova", "Fundamental", "Total"]),
     "reprovacao_em": (37, ["Reprova", "Médio", "Total"]),
     "abandono_ef": (43, ["Abandono", "Fundamental", "Total"]),
     "abandono_em": (55, ["Abandono", "Médio", "Total"]),
@@ -198,11 +207,13 @@ def taxa_rendimento() -> pd.DataFrame:
         partes.append(df)
 
     df = pd.concat(partes, ignore_index=True)
-    # Aprovação + reprovação + abandono = 100% (tolerância de arredondamento).
-    soma = df[["aprovacao_em", "reprovacao_em", "abandono_em"]].sum(axis=1, skipna=False)
-    fora = df[soma.notna() & ((soma - 100).abs() > 0.2)]
-    confere(fora.empty, f"taxas do ensino médio não somam 100 em {len(fora)} linhas:\n{fora.head()}")
-    df = df.drop(columns=["aprovacao_em", "reprovacao_em"])
+    # Aprovação + reprovação + abandono = 100% em cada etapa (tolerância de arredondamento).
+    # Aprovação e reprovação só servem a esta conferência e não ficam na tabela.
+    for etapa in ("ef", "em"):
+        soma = df[[f"aprovacao_{etapa}", f"reprovacao_{etapa}", f"abandono_{etapa}"]].sum(axis=1, skipna=False)
+        fora = df[soma.notna() & ((soma - 100).abs() > 0.2)]
+        confere(fora.empty, f"taxas ({etapa}) não somam 100 em {len(fora)} linhas:\n{fora.head()}")
+    df = df.drop(columns=["aprovacao_ef", "aprovacao_em", "reprovacao_ef", "reprovacao_em"])
     return df.sort_values(["ano", "co_municipio", "localizacao", "dependencia"]).reset_index(drop=True)
 
 
@@ -291,8 +302,9 @@ def validar(t: dict[str, pd.DataFrame]) -> None:
         "taxa_rendimento": (["abandono_ef", "abandono_em"], 0, 100),
         "tdi_escolas": (["tdi_ef", "tdi_ef_ai", "tdi_ef_af", "tdi_em"], 0, 100),
         "ideb_municipios": (["ideb", "nota_saeb"], 0, 10),
-        "pib_populacao": (["pib_mil_reais", "populacao"], 0, float("inf")),
+        "pib_populacao": (["pib_mil_reais"], 0, float("inf")),
     }
+    confere((t["pib_populacao"]["populacao"].dropna() > 0).all(), "população zero ou negativa")
     for nome, (colunas, minimo, maximo) in faixas.items():
         for c in colunas:
             v = t[nome][c].dropna()
@@ -310,6 +322,23 @@ def validar(t: dict[str, pd.DataFrame]) -> None:
 
     so_tdi = set(t["tdi_escolas"]["co_entidade"]) - set(t["censo_escolas"]["co_entidade"])
     confere(not so_tdi, f"{len(so_tdi)} escolas da TDI não existem no Censo")
+
+    # A TDI do fundamental fica entre a dos anos iniciais e a dos anos finais.
+    tdi = t["tdi_escolas"].dropna(subset=["tdi_ef", "tdi_ef_ai", "tdi_ef_af"])
+    menor = tdi[["tdi_ef_ai", "tdi_ef_af"]].min(axis=1) - 0.1
+    maior = tdi[["tdi_ef_ai", "tdi_ef_af"]].max(axis=1) + 0.1
+    confere(tdi["tdi_ef"].between(menor, maior).all(), "TDI do fundamental fora do intervalo entre anos iniciais e finais")
+
+    # A mesma escola tem a mesma localização, rede e município na TDI e no Censo.
+    juntas = t["tdi_escolas"].merge(t["censo_escolas"], on="co_entidade", suffixes=("_tdi", "_censo"))
+    for c in ["localizacao", "dependencia", "co_municipio"]:
+        diverge = (juntas[f"{c}_tdi"] != juntas[f"{c}_censo"]).sum()
+        confere(diverge == 0, f"{diverge} escolas com {c} diferente na TDI e no Censo")
+
+    # "Sem esgoto" não pode vir junto com algum tipo de esgoto.
+    c = t["censo_escolas"].dropna(subset=["in_esgoto_inexistente"])
+    algum = c[["in_esgoto_rede_publica", "in_esgoto_fossa_septica", "in_esgoto_fossa_comum"]].any(axis=1)
+    confere(not (c["in_esgoto_inexistente"] & algum).any(), "escola marcada sem esgoto e com algum tipo de esgoto")
 
 
 def relatorio(t: dict[str, pd.DataFrame]) -> None:
