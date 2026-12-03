@@ -96,13 +96,15 @@ def main() -> None:
     parser.add_argument("--forcar", action="store_true", help="baixa de novo mesmo o que já existe")
     args = parser.parse_args()
 
-    manifesto = ler_manifesto()
+    # caminho relativo a data/bronze; None no nome usa o nome que está na URL
+    lista = [(fonte, ano, url, f"{fonte}/{nome or url.rsplit('/', 1)[-1]}") for fonte, ano, url, nome in ARQUIVOS]
+    # Fontes que saíram de ARQUIVOS também saem do manifesto.
+    atuais = {chave for *_, chave in lista}
+    manifesto = {k: v for k, v in ler_manifesto().items() if k in atuais}
     falhas = 0
 
-    for fonte, ano, url, nome in ARQUIVOS:
-        nome = nome or url.rsplit("/", 1)[-1]
-        destino = BRONZE / fonte / nome
-        chave = f"{fonte}/{nome}"  # caminho relativo a data/bronze
+    for fonte, ano, url, chave in lista:
+        destino = BRONZE / chave
 
         # "Já coletado" = está no disco E no manifesto. Se faltar um dos dois, baixa.
         if destino.exists() and chave in manifesto and not args.forcar:
@@ -127,6 +129,7 @@ def main() -> None:
         gravar_manifesto(manifesto)  # grava a cada arquivo para sobreviver a uma interrupção
         print(f"baixado {chave}")
 
+    gravar_manifesto(manifesto)  # mesmo sem downloads, para tirar linhas de fontes removidas
     if falhas:
         raise SystemExit(f"\n{falhas} arquivo(s) falharam. Rode de novo para tentar só os que faltam.")
     print(f"\nBronze completa: {len(ARQUIVOS)} arquivos. Manifesto: {MANIFESTO.relative_to(RAIZ)}")
