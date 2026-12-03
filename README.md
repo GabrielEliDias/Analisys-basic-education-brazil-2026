@@ -8,8 +8,10 @@ estão em [docs/guia_de_refer_ncia_pesquisa_de_ci_ncia_de_dados_educa_o_b_sica_n
 
 ```
 pipeline/bronze.py      baixa os dados brutos (lista de URLs no topo do arquivo)
+pipeline/silver.py      limpa, tipa e valida: uma tabela Parquet por fonte, só o Pará
 manifestos/bronze.csv   proveniência de cada arquivo: URL, data de coleta, sha256
 data/bronze/<fonte>/    arquivos como a fonte publica (fora do git)
+data/silver/            tabelas limpas (fora do git; recriadas pelo script)
 docs/                   enunciado, hipóteses, ficha técnica e registro de decisões
 ```
 
@@ -40,5 +42,13 @@ uv sync
 uv run python pipeline/bronze.py
 ```
 
+```powershell
+uv run python pipeline/silver.py
+```
+
 O script só baixa o que ainda não está em `data/bronze` (~410 MB no total); se
 algum download falhar, basta rodar de novo. `--forcar` baixa tudo outra vez.
+
+A silver recria as seis tabelas em `data/silver` em cerca de um minuto e para
+com erro se encontrar um valor que não sabe interpretar ou uma regra de
+qualidade quebrada (ver `validar()` e o registro de decisões nº 13–19).
