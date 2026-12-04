@@ -9,9 +9,13 @@ estão em [docs/guia_de_refer_ncia_pesquisa_de_ci_ncia_de_dados_educa_o_b_sica_n
 ```
 pipeline/bronze.py      baixa os dados brutos (lista de URLs no topo do arquivo)
 pipeline/silver.py      limpa, tipa e valida: uma tabela Parquet por fonte, só o Pará
+pipeline/gold.py        uma tabela por hipótese, pronta para o notebook e o dashboard
+notebooks/gold_analise.ipynb  análise da gold: recortes, critérios e conclusões de H1–H3
+dashboard/app.py        dashboard (Streamlit): um painel por hipótese, lendo só a gold
 manifestos/bronze.csv   proveniência de cada arquivo: URL, data de coleta, sha256
 data/bronze/<fonte>/    arquivos como a fonte publica (fora do git)
 data/silver/            tabelas limpas (fora do git; recriadas pelo script)
+data/gold/              tabelas das hipóteses (fora do git; recriadas por pipeline/gold.py)
 docs/                   enunciado, hipóteses, ficha técnica e registro de decisões
 ```
 
@@ -45,6 +49,20 @@ uv run python pipeline/bronze.py
 ```powershell
 uv run python pipeline/silver.py
 ```
+
+```powershell
+uv run python pipeline/gold.py
+```
+
+Dashboard (abre em http://localhost:8501):
+
+```powershell
+uv run python -m streamlit run dashboard/app.py
+```
+
+No Windows com o Controle de Aplicativos Inteligente, chame o Streamlit pelo
+módulo (`python -m streamlit`): o executável `streamlit` criado na `.venv` é
+bloqueado.
 
 O script só baixa o que ainda não está em `data/bronze` (~410 MB no total); se
 algum download falhar, basta rodar de novo. `--forcar` baixa tudo outra vez.
