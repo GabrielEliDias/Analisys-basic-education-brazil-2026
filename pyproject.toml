@@ -18,3 +18,15 @@ package = false
 # Usa o Python instalado no sistema (python.org/winget, assinado digitalmente).
 # O Python baixado pelo uv é bloqueado pelo Controle de Aplicativos do Windows.
 python-preference = "only-system"
+# O notebook e o dashboard fazem parte da entrega: `uv sync` já instala os dois.
+default-groups = ["notebook", "dashboard"]
+
+[dependency-groups]
+dashboard = [
+    "streamlit>=1.68.0",
+]
+notebook = [
+    "ipykernel>=7.4.0",
+    "matplotlib>=3.11.2",
+    "nbconvert>=7.17.2",
+]
